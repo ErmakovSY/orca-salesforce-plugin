@@ -7,11 +7,13 @@ import { fileURLToPath } from 'node:url'
 import activate from '../worker/main.mjs'
 import { loginUrl, normalizeAuths, parseEnvelope, summarizeDeploy } from '../worker/sf.mjs'
 
+const PROD = '00D000000000001AAA'
 const fakeSf = fileURLToPath(new URL('./fixtures/fake-sf.mjs', import.meta.url))
 
 let seq = 0
 
 function setup() {
+  delete process.env.FAKE_SF_DEFAULT
   const id = `ws${++seq}`
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sfd-worker-'))
   fs.writeFileSync(path.join(root, 'sfdx-project.json'), JSON.stringify({ packageDirectories: [{ path: 'force-app' }] }))
@@ -90,12 +92,13 @@ test('deploys the selected folders as source dirs, dropping covered items', asyn
   const { call, calls, waitJob, posts } = setup()
   await call('sfd.deploy', {
     paths: ['force-app/main/default/classes', 'force-app/main/default/classes/A.cls'],
-    org: 'me@prod.com'
+    org: 'me@prod.com', orgId: PROD
   })
   const job = await waitJob()
   assert.equal(job.state, 'succeeded')
   assert.equal(job.result.deploy.successCount, 1)
   const deployCall = calls().find((c) => c.args[0] === 'project')
+  assert.ok(calls().some((c) => c.args.join(' ') === 'org list auth --json'), 'target is re-read before deploying')
   assert.deepEqual(deployCall.args, ['project', 'deploy', 'start', '--target-org', 'me@prod.com', '--wait', '60', '--source-dir', 'force-app/main/default/classes', '--json'])
   assert.ok(job.log.some((line) => line.includes('Deploying')))
   assert.ok(posts.some((p) => p.name === 'sfd.job' && p.data.job.state === 'succeeded'))
@@ -103,7 +106,7 @@ test('deploys the selected folders as source dirs, dropping covered items', asyn
 
 test('reports deploy failures with file and line', async () => {
   const { call, waitJob } = setup()
-  await call('sfd.deploy', { paths: ['force-app/main/default/classes/Broken.cls'], org: 'me@prod.com', ignoreConflicts: true })
+  await call('sfd.deploy', { paths: ['force-app/main/default/classes/Broken.cls'], org: 'me@prod.com', orgId: PROD, ignoreConflicts: true })
   const job = await waitJob()
   assert.equal(job.state, 'failed')
   assert.equal(job.error.message, 'Deploy failed.')
@@ -114,11 +117,11 @@ test('reports deploy failures with file and line', async () => {
 
 test('deletes from the org with a destructive manifest and keeps local files', async () => {
   const { call, calls, waitJob, root } = setup()
-  await call('sfd.deleteFromOrg', { paths: ['force-app/main/default/classes/A.cls'], org: 'me@prod.com' })
+  await call('sfd.deleteFromOrg', { paths: ['force-app/main/default/classes/A.cls'], org: 'me@prod.com', orgId: PROD })
   const job = await waitJob()
   assert.equal(job.state, 'succeeded', job.error?.message)
   assert.deepEqual(job.result.deleted, [{ type: 'ApexClass', fullName: 'A' }])
-  const made = calls()
+  const made = calls().filter((c) => c.args[0] === 'project')
   assert.deepEqual(made[0].args.slice(0, 5), ['project', 'generate', 'manifest', '--type', 'post'])
   const deploy = made[1].args
   assert.equal(deploy[deploy.indexOf('--manifest') + 1].endsWith('package.xml'), true)
@@ -138,15 +141,15 @@ test('logs in through the browser and sets the new org as default', async () => 
 
 test('refuses paths outside the project and missing files', async () => {
   const { call } = setup()
-  await assert.rejects(call('sfd.deploy', { paths: ['../x'], org: 'me@prod.com' }), /outside the project/)
-  await assert.rejects(call('sfd.deploy', { paths: ['force-app/nope.cls'], org: 'me@prod.com' }), /does not exist locally/)
+  await assert.rejects(call('sfd.deploy', { paths: ['../x'], org: 'me@prod.com', orgId: PROD }), /outside the project/)
+  await assert.rejects(call('sfd.deploy', { paths: ['force-app/nope.cls'], org: 'me@prod.com', orgId: PROD }), /does not exist locally/)
   await assert.rejects(call('sfd.login', { alias: 'bad alias', type: 'production' }), /alias/)
 })
 
 test('one job at a time', async () => {
   const { call, waitJob } = setup()
   await call('sfd.login', { type: 'production' })
-  await assert.rejects(call('sfd.deploy', { paths: ['force-app'], org: 'me@prod.com' }), /Wait for/)
+  await assert.rejects(call('sfd.deploy', { paths: ['force-app'], org: 'me@prod.com', orgId: PROD }), /Wait for/)
   await waitJob()
 })
 
@@ -158,4 +161,39 @@ test('helpers', () => {
   assert.equal(normalizeAuths([{ username: 'a', alias: 'x,y' }], 'y')[0].isDefault, true)
   const summary = summarizeDeploy({ status: 'Failed', files: [], details: { componentFailures: { fullName: 'C', componentType: 'ApexClass', problem: 'Missing dependency', fileName: 'classes/C.cls' } } })
   assert.equal(summary.failures[0].error, 'Missing dependency')
+})
+
+test('refuses to deploy when the project default is another org', async () => {
+  const { call, calls } = setup()
+  process.env.FAKE_SF_DEFAULT = 'me@sb.com'
+  await assert.rejects(call('sfd.deploy', { paths: ['force-app'], org: 'me@prod.com', orgId: PROD }), /default org changed to me@sb.com/)
+  await assert.rejects(call('sfd.deleteFromOrg', { paths: ['force-app'], org: 'me@prod.com', orgId: PROD }), /default org changed/)
+  process.env.FAKE_SF_DEFAULT = ''
+  await assert.rejects(call('sfd.deploy', { paths: ['force-app'], org: 'me@prod.com', orgId: PROD }), /no default org/)
+  assert.ok(!calls().some((c) => c.args[0] === 'project'), 'no project command ran')
+})
+
+test('refuses a wrong org id, a missing org id, an unknown or expired org', async () => {
+  const { call, calls } = setup()
+  await assert.rejects(call('sfd.deploy', { paths: ['force-app'], org: 'me@prod.com', orgId: '00D000000000009AAA' }), /belongs to another org/)
+  await assert.rejects(call('sfd.deploy', { paths: ['force-app'], org: 'me@prod.com' }), /org id/)
+  await assert.rejects(call('sfd.deploy', { paths: ['force-app'], org: 'ghost@x.com', orgId: PROD }), /no longer authorized/)
+  process.env.FAKE_SF_DEFAULT = 'scr'
+  await assert.rejects(
+    call('sfd.deploy', { paths: ['force-app'], org: 'me@scratch.com', orgId: '00D000000000002AAA' }),
+    /expired scratch org/
+  )
+  assert.ok(!calls().some((c) => c.args[0] === 'project'), 'no project command ran')
+})
+
+test('a default set by alias resolves to its username, and the command names the username', async () => {
+  const { call, calls, waitJob } = setup()
+  process.env.FAKE_SF_DEFAULT = 'prod'
+  await call('sfd.deploy', { paths: ['force-app/main/default/classes/A.cls'], org: 'me@prod.com', orgId: '00D000000000001' })
+  const job = await waitJob()
+  assert.equal(job.state, 'succeeded')
+  assert.equal(job.target.username, 'me@prod.com')
+  const args = calls().find((c) => c.args[0] === 'project').args
+  assert.equal(args.filter((a) => a === '--target-org').length, 1)
+  assert.equal(args[args.indexOf('--target-org') + 1], 'me@prod.com')
 })

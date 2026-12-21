@@ -5,9 +5,9 @@ check folders or files in a tree and deploy them to your default org, the way VS
 "Deploy This Source to Org" works, without having to know which files a folder holds.
 
 - **Orgs**: every org the Salesforce CLI is logged in to, with its type and status (connected,
-  expired scratch org, refresh token error). Set the default org with ☆ (deploys go there),
-  open an org in the browser with ↗, and forget any org with 🗑 (logs out and removes the saved
-  login).
+  expired scratch org, refresh token error). Pick the deploy target with the radio button (it
+  becomes the project's default org, `target-org`), open an org in the browser with ↗, and
+  forget any org with 🗑 (logs out and removes the saved login).
 - **Authorize**: log in to a new org (production, sandbox or a custom My Domain URL) with OAuth in
   your browser, optionally as the new default.
 - **Folder tree with checkboxes**: the project's package directories (`force-app`, …), loaded
@@ -15,13 +15,32 @@ check folders or files in a tree and deploy them to your default org, the way VS
   uncheck a file inside it to leave just that file out.
 - **Changed**: only the files with uncommitted Git changes (modified, added, untracked), to
   deploy just what you are working on. Deleted files are shown but cannot be deployed.
-- **Deploy** the checked items to the default org; errors show with component, file and line
+- **Deploy target**: the target org is highlighted in the list (TARGET badge) and shown in a
+  card above the buttons, colored by org type (red for production and Dev Hub, amber for
+  sandboxes, green for scratch orgs). The Deploy button names it too. Production deploys ask
+  for confirmation.
+- **Deploy** the checked items to the target org; errors show with component, file and line
   (double-click a file in the tree or click an error to open it in Orca).
 - **Delete from org** removes the checked components from the default org with a destructive
   changes manifest. Local files stay.
 
 Orca does not let plugins add items to the file explorer's context menu yet, which is why this
 is a panel.
+
+## How the target org is enforced
+
+The panel sends the target's username and org id with every deploy or delete. Right before
+running the command, the worker reads the CLI's org list and the project's `target-org` again
+and refuses, without running anything, unless:
+
+- the username is still authorized and still belongs to that org id;
+- the project's default org resolves (by alias or username) to exactly that org, so a change
+  made from a terminal or another editor since the panel loaded is caught;
+- the org is not an expired scratch org and has no login error.
+
+The command then gets `--target-org <username>`, never an alias, and `SF_TARGET_ORG` and the
+other org-choosing environment variables are removed from its environment. The result card
+shows the username and org id the command ran against.
 
 ## Requirements
 
@@ -50,11 +69,11 @@ Plugins page with this repository's Git URL.
 | Panel action | Command (run in the project folder) |
 | --- | --- |
 | Org list | `sf org list auth`, `sf config get target-org`, then `sf org list --all` for status |
-| ☆ Default | `sf config set target-org=<alias>` (project config, shared with your terminal) |
+| Target (radio) | `sf config set target-org=<alias>` (project config, shared with your terminal) |
 | 🗑 Forget | `sf org logout --target-org <username> --no-prompt` |
 | ↗ Open | `sf org open --target-org <username>` |
 | Authorize | `sf org login web --instance-url <url> [--alias <alias>]` |
-| Deploy | `sf project deploy start --target-org <org> --source-dir <path>…` |
+| Deploy | checks above, then `sf project deploy start --target-org <org> --source-dir <path>…` |
 | Delete from org | `sf project generate manifest --type post --source-dir <path>…`, then `sf project deploy start --manifest <empty package.xml> --post-destructive-changes <manifest>` |
 
 Only one command that changes something runs at a time; the panel shows its progress and lets

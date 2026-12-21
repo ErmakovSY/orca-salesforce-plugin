@@ -47,8 +47,17 @@ export function sfEnv(env = process.env) {
   const sep = isWindows ? ';' : ':'
   const current = env.PATH ?? env.Path ?? ''
   const extra = extraPathDirs().filter((dir) => !current.split(sep).includes(dir))
+  // Settings that would choose an org behind the panel's back. The panel always names the org
+  // with --target-org, and its default comes from the project's config only.
+  const {
+    SF_TARGET_ORG,
+    SFDX_DEFAULTUSERNAME,
+    SF_TARGET_DEV_HUB,
+    SFDX_DEFAULTDEVHUBUSERNAME,
+    ...rest
+  } = env
   return {
-    ...env,
+    ...rest,
     PATH: [current, ...extra].filter(Boolean).join(sep),
     SF_AUTOUPDATE_DISABLE: 'true',
     SF_DISABLE_TELEMETRY: 'true',

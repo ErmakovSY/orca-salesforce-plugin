@@ -157,8 +157,33 @@ select {
 .org:hover {
   background: var(--hover);
 }
+.org {
+  border-left: 3px solid transparent;
+}
 .org.is-default {
-  background: color-mix(in srgb, var(--orca-primary, #3b82f6) 14%, transparent);
+  background: color-mix(in srgb, var(--orca-primary, #3b82f6) 18%, transparent);
+  border-left-color: var(--orca-primary, #3b82f6);
+}
+.org.is-default .org-name {
+  font-weight: 700;
+}
+.org-radio {
+  margin: 0;
+  flex: 0 0 auto;
+  cursor: pointer;
+  accent-color: var(--orca-primary, #3b82f6);
+}
+.badge.kind-production {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 60%, transparent);
+}
+.badge.kind-sandbox {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 60%, transparent);
+}
+.badge.kind-scratch {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 60%, transparent);
 }
 .dot {
   width: 8px;
@@ -374,20 +399,64 @@ select {
   background: var(--orca-card, transparent);
 }
 .target {
+  --target-color: var(--orca-primary, #3b82f6);
+  border: 1px solid var(--target-color);
+  border-left-width: 5px;
+  border-radius: var(--radius);
+  padding: 6px 8px;
+  background: color-mix(in srgb, var(--target-color) 12%, transparent);
+  min-width: 0;
+}
+.target.kind-production {
+  --target-color: var(--bad);
+}
+.target.kind-sandbox {
+  --target-color: var(--warn);
+}
+.target.kind-scratch {
+  --target-color: var(--ok);
+}
+.target.none,
+.target.unusable {
+  --target-color: var(--muted);
+  border-style: dashed;
+}
+.target-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--target-color);
+  font-weight: 700;
+}
+.target-line {
   display: flex;
+  align-items: center;
   gap: 6px;
-  align-items: baseline;
   min-width: 0;
 }
 .target-org {
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.target-org.none {
-  color: var(--warn);
-  font-weight: normal;
+.target-sub {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.target.unusable .target-sub {
+  color: var(--bad);
+}
+.job-target {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .actions {
   display: flex;

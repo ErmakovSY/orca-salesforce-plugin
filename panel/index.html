@@ -32,7 +32,7 @@
           </label>
           <label class="check">
             <input id="login-default" type="checkbox" checked />
-            <span>Use as the default org</span>
+            <span>Use as the deploy target</span>
           </label>
           <div class="row-buttons">
             <button class="btn btn-primary" type="submit">Open browser to log in</button>
@@ -61,9 +61,13 @@
       <footer class="footer">
         <div id="job" class="job" hidden></div>
         <div id="confirm" class="confirm" hidden></div>
-        <div class="target">
-          <span class="muted">Target:</span>
-          <span id="target-org" class="target-org">no default org</span>
+        <div id="target" class="target none" aria-live="polite">
+          <div class="target-label">Deploy target</div>
+          <div class="target-line">
+            <span id="target-org" class="target-org">No target org</span>
+            <span id="target-kind" class="badge" hidden></span>
+          </div>
+          <div id="target-sub" class="target-sub">Pick the org to deploy to in the list above.</div>
         </div>
         <div class="actions">
           <button id="deploy" class="btn btn-primary" type="button" disabled>Deploy</button>

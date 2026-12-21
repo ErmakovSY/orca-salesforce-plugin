@@ -36,7 +36,10 @@ const ui = {
   tree: $('tree'),
   job: $('job'),
   confirm: $('confirm'),
+  target: $('target'),
   targetOrg: $('target-org'),
+  targetKind: $('target-kind'),
+  targetSub: $('target-sub'),
   deploy: $('deploy'),
   del: $('delete'),
   ignoreConflicts: $('ignore-conflicts')
@@ -61,7 +64,9 @@ const state = {
   gitAvailable: true,
   treeError: null,
   job: null,
-  confirming: null // 'delete'
+  confirming: null, // 'delete'
+  settingDefault: false,
+  orgsLoadedAt: 0
 }
 
 // ----- Requests -----------------------------------------------------------------------------
@@ -132,6 +137,7 @@ async function loadOrgs({ withStatus = true } = {}) {
   try {
     const { orgs } = await request('sfd.orgs')
     state.orgs = orgs
+    state.orgsLoadedAt = Date.now()
   } catch (error) {
     state.orgs = null
     state.orgsError = error.message
@@ -174,6 +180,23 @@ function orgHealth(org) {
 
 const KIND_LABEL = { scratch: 'Scratch', sandbox: 'Sandbox', devhub: 'Dev Hub', production: 'Production' }
 
+/** Dev Hubs are production orgs, so they get the production color. */
+function kindClass(kind) {
+  return kind === 'devhub' ? 'production' : kind
+}
+
+function isProduction(org) {
+  return org.kind === 'production' || org.kind === 'devhub'
+}
+
+function hostOf(url) {
+  try {
+    return new URL(url).host
+  } catch {
+    return ''
+  }
+}
+
 function renderOrgs() {
   const list = ui.orgList
   list.replaceChildren()
@@ -194,6 +217,18 @@ function renderOrgs() {
     const row = div(`org${org.isDefault ? ' is-default' : ''}`)
     row.setAttribute('role', 'listitem')
     const health = orgHealth(org)
+    const radio = document.createElement('input')
+    radio.type = 'radio'
+    radio.name = 'target-org'
+    radio.className = 'org-radio'
+    radio.checked = org.isDefault
+    radio.disabled = state.settingDefault || state.job?.state === 'running'
+    radio.title = org.isDefault ? 'Deploys go to this org' : 'Deploy to this org'
+    radio.addEventListener('change', () => setDefault(org))
+    row.append(radio)
+    if (!org.isDefault && !radio.disabled) {
+      row.addEventListener('dblclick', () => setDefault(org))
+    }
     const dot = div(`dot ${health.level}`)
     dot.title = health.text
     row.append(dot)
@@ -236,14 +271,8 @@ function renderOrgs() {
       continue
     }
 
-    row.append(div('badge', KIND_LABEL[org.kind] ?? org.kind))
-    if (org.isDefault) {
-      row.append(div('badge default', 'Default'))
-    } else {
-      const star = button('☆', 'icon-btn', () => setDefault(org))
-      star.title = 'Use as the default org (deploys go here)'
-      row.append(star)
-    }
+    row.append(div(`badge kind-${kindClass(org.kind)}`, KIND_LABEL[org.kind] ?? org.kind))
+    if (org.isDefault) row.append(div('badge default', 'TARGET'))
     const open = button('↗', 'icon-btn', () => openOrg(org))
     open.title = 'Open the org in the browser'
     open.disabled = health.level === 'bad'
@@ -259,14 +288,19 @@ function renderOrgs() {
 }
 
 async function setDefault(org) {
+  if (state.settingDefault) return
+  state.settingDefault = true
+  renderOrgs()
+  renderFooter()
   try {
     await request('sfd.setDefault', { username: org.username, alias: org.alias ?? undefined })
-    for (const item of state.orgs) item.isDefault = item.username === org.username
-    renderOrgs()
-    renderFooter()
   } catch (error) {
-    showError(`Could not set the default org: ${error.message}`)
+    showError(`Could not set the target org: ${error.message}`)
+  } finally {
+    state.settingDefault = false
   }
+  // Show what the CLI now reports, not what we asked for.
+  await loadOrgs({ withStatus: false })
 }
 
 async function forgetOrg(org) {
@@ -571,58 +605,106 @@ function selectedPaths() {
 
 function renderFooter() {
   const org = defaultOrg()
-  ui.targetOrg.textContent = org ? org.alias ?? org.username : 'no default org: pick one with ☆'
-  ui.targetOrg.className = `target-org${org ? '' : ' none'}`
-  ui.targetOrg.title = org ? org.username : ''
+  const health = org ? orgHealth(org) : null
+  const usable = org && health.level !== 'bad' && org.orgId
+  ui.target.className = `target ${org ? `kind-${kindClass(org.kind)}` : 'none'}${usable || !org ? '' : ' unusable'}`
+  if (org) {
+    ui.targetOrg.textContent = org.alias ?? org.username
+    ui.targetKind.textContent = KIND_LABEL[org.kind] ?? org.kind
+    ui.targetKind.className = `badge kind-${kindClass(org.kind)}`
+    ui.targetKind.hidden = false
+    const sub = [org.alias ? org.username : null, hostOf(org.instanceUrl)].filter(Boolean).join(' · ')
+    ui.targetSub.textContent = usable ? sub : `${health.text}: cannot deploy here. ${sub}`
+    ui.target.title = [org.username, org.instanceUrl, org.orgId].filter(Boolean).join('\n')
+  } else {
+    ui.targetOrg.textContent = state.orgs ? 'No target org' : 'Loading orgs…'
+    ui.targetKind.hidden = true
+    ui.targetSub.textContent = state.orgs ? 'Pick the org to deploy to in the list above.' : ''
+    ui.target.title = ''
+  }
   const paths = state.project ? selectedPaths() : []
   const running = state.job?.state === 'running'
+  const busy = running || state.settingDefault || !state.orgs
   const count = paths.length
   const noun = state.mode === 'all' ? 'item' : 'file'
-  ui.deploy.textContent = count ? `Deploy ${count} ${noun}${count === 1 ? '' : 's'}` : 'Deploy'
-  ui.deploy.disabled = !org || count === 0 || running
-  ui.del.disabled = !org || count === 0 || running
+  const name = org ? org.alias ?? org.username : ''
+  ui.deploy.textContent = count && org ? `Deploy ${count} ${noun}${count === 1 ? '' : 's'} → ${name}` : 'Deploy'
+  ui.deploy.title = org ? `Deploy to ${org.username}` : ''
+  ui.deploy.disabled = !usable || count === 0 || busy
+  ui.del.disabled = !usable || count === 0 || busy
   ui.orgAdd.disabled = running
 }
 
-async function deploy() {
+function deploy() {
   const org = defaultOrg()
   const paths = selectedPaths()
   if (!org || paths.length === 0) return
+  if (isProduction(org)) {
+    confirmAction({
+      text: `Deploy ${paths.length === 1 ? paths[0] : `${paths.length} checked items`} to the PRODUCTION org ${org.alias ?? org.username} (${org.username})?`,
+      action: 'Deploy to production',
+      run: () => runDeploy(org, paths)
+    })
+    return
+  }
+  runDeploy(org, paths)
+}
+
+async function runDeploy(org, paths) {
   try {
-    const reply = await request('sfd.deploy', { paths, org: org.username, ignoreConflicts: ui.ignoreConflicts.checked })
+    const reply = await request('sfd.deploy', {
+      paths,
+      org: org.username,
+      orgId: org.orgId,
+      ignoreConflicts: ui.ignoreConflicts.checked
+    })
     setJob(reply.job)
   } catch (error) {
-    showError(error.message)
+    targetError(error)
   }
+}
+
+/** A refused target means the list is stale: show why and reload it. */
+function targetError(error) {
+  showError(error.message)
+  if (error.kind === 'target_changed' || error.kind === 'target_unusable' || error.kind === 'target_unverified') {
+    loadOrgs({ withStatus: false })
+  }
+}
+
+function confirmAction({ text, action, run }) {
+  const box = ui.confirm
+  box.replaceChildren()
+  const row = div('row-buttons')
+  row.append(
+    button(action, 'btn btn-danger solid', () => {
+      box.hidden = true
+      run()
+    }),
+    button('Cancel', 'btn', () => {
+      box.hidden = true
+    })
+  )
+  box.append(div('', text), row)
+  box.hidden = false
 }
 
 function askDelete() {
   const org = defaultOrg()
   const paths = selectedPaths()
   if (!org || paths.length === 0) return
-  const box = ui.confirm
-  box.replaceChildren()
-  const text = div(
-    '',
-    `Delete the components in ${paths.length === 1 ? paths[0] : `${paths.length} checked items`} from ${org.alias ?? org.username}? Local files stay. This cannot be undone in the org.`
-  )
-  const row = div('row-buttons')
-  row.append(
-    button('Delete from org', 'btn btn-danger solid', async () => {
-      box.hidden = true
+  confirmAction({
+    text: `Delete the components in ${paths.length === 1 ? paths[0] : `${paths.length} checked items`} from ${isProduction(org) ? 'the PRODUCTION org ' : ''}${org.alias ?? org.username} (${org.username})? Local files stay. This cannot be undone in the org.`,
+    action: 'Delete from org',
+    run: async () => {
       try {
-        const reply = await request('sfd.deleteFromOrg', { paths, org: org.username })
+        const reply = await request('sfd.deleteFromOrg', { paths, org: org.username, orgId: org.orgId })
         setJob(reply.job)
       } catch (error) {
-        showError(error.message)
+        targetError(error)
       }
-    }),
-    button('Cancel', 'btn', () => {
-      box.hidden = true
-    })
-  )
-  box.append(text, row)
-  box.hidden = false
+    }
+  })
 }
 
 function setJob(job) {
@@ -632,6 +714,7 @@ function setJob(job) {
   renderFooter()
   if (job && previous?.id === job.id && previous.state === 'running' && job.state !== 'running') {
     if (job.kind === 'login') loadOrgs()
+    if (job.state === 'failed' && job.error?.kind?.startsWith('target_')) loadOrgs({ withStatus: false })
     if (job.kind === 'deploy' && job.state === 'succeeded') loadChanged()
   } else if (job && previous?.id !== job.id && job.state !== 'running' && job.kind === 'login') {
     loadOrgs()
@@ -665,6 +748,11 @@ function renderJob() {
     head.append(close)
   }
   box.append(head)
+  if (job.target) {
+    const target = div(`job-target kind-${kindClass(job.target.kind)}`)
+    target.textContent = `→ ${job.target.alias ?? job.target.username} · ${job.target.username} · ${job.target.orgId}`
+    box.append(target)
+  }
 
   if (job.state === 'running' && job.kind === 'login') {
     box.append(div('job-message muted', 'Finish logging in in the browser window that opened. Cancel to stop waiting.'))
@@ -805,6 +893,13 @@ orca.on('workspace.changed', () => {
     // The default org is per project, so reload orgs when the project changes.
     if (state.project?.root !== before) loadOrgs({ withStatus: !state.orgStatus })
   }, 150)
+})
+
+// Pick up a target org changed elsewhere (a terminal, VS Code) when the panel gets focus.
+window.addEventListener('focus', () => {
+  if (state.orgs && Date.now() - state.orgsLoadedAt > 15000 && state.job?.state !== 'running') {
+    loadOrgs({ withStatus: false })
+  }
 })
 
 async function start() {

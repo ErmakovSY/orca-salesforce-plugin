@@ -19,9 +19,9 @@ const out = (status, result, extra = {}) => {
 
 if (cmd.startsWith('org list auth')) {
   out(0, [
-    { username: 'me@prod.com', alias: 'prod', orgId: '00D1', instanceUrl: 'https://p.my.salesforce.com', isDevHub: true },
-    { username: 'me@scratch.com', alias: 'old,scr', orgId: '00D2', isScratchOrg: true, isExpired: true },
-    { username: 'me@sb.com', alias: '', orgId: '00D3', isSandbox: true }
+    { username: 'me@prod.com', alias: 'prod', orgId: '00D000000000001AAA', instanceUrl: 'https://p.my.salesforce.com', isDevHub: true },
+    { username: 'me@scratch.com', alias: 'old,scr', orgId: '00D000000000002AAA', isScratchOrg: true, isExpired: true },
+    { username: 'me@sb.com', alias: '', orgId: '00D000000000003AAA', isSandbox: true }
   ])
 } else if (cmd.startsWith('org list')) {
   out(0, {
@@ -32,7 +32,8 @@ if (cmd.startsWith('org list auth')) {
     other: []
   })
 } else if (cmd.startsWith('config get')) {
-  out(0, [{ name: 'target-org', value: 'prod', location: 'Local', success: true }])
+  const value = process.env.FAKE_SF_DEFAULT ?? 'prod'
+  out(0, [value ? { name: 'target-org', value, location: 'Local', success: true } : { name: 'target-org', success: true }])
 } else if (cmd.startsWith('config set') || cmd.startsWith('org logout') || cmd.startsWith('org open')) {
   out(0, { ok: true })
 } else if (cmd.startsWith('org login web')) {

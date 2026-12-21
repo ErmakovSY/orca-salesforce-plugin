@@ -44,13 +44,8 @@ export default function activate(orca) {
 
   handle('sfd.orgs', async () => {
     const project = await currentProject(orca)
-    const sfPath = await sfPathSetting(orca)
-    const cwd = project?.root ?? os.homedir()
-    const [auths, config] = await Promise.all([
-      sfResult({ sfPath, args: ['org', 'list', 'auth'], cwd, timeoutMs: 60_000 }),
-      sfResult({ sfPath, args: ['config', 'get', 'target-org'], cwd, timeoutMs: 60_000 }).catch(() => [])
-    ])
-    return { orgs: normalizeAuths(auths, defaultOrgFromConfig(config)) }
+    const { orgs } = await loadOrgs(await sfPathSetting(orca), project?.root ?? os.homedir())
+    return { orgs }
   })
 
   // Checks every connection; can take a while with many orgs.
@@ -134,15 +129,16 @@ export default function activate(orca) {
     })
   })
 
-  handle('sfd.deploy', async ({ paths, org, ignoreConflicts }) => {
+  handle('sfd.deploy', async ({ paths, org, orgId, ignoreConflicts }) => {
     const project = await requireProject(orca)
-    const target = checkUsername(org)
     const rels = await checkPaths(project, paths)
     const sfPath = await sfPathSetting(orca)
+    const verified = await verifyTarget(sfPath, project, org, orgId)
+    const target = verified.username
     const args = ['project', 'deploy', 'start', '--target-org', target, '--wait', '60']
     for (const rel of rels) args.push('--source-dir', rel)
     if (ignoreConflicts) args.push('--ignore-conflicts')
-    return startJob(orca, { kind: 'deploy', title: `Deploy ${describe(rels)} to ${org}`, paths: rels }, async (current) => {
+    return startJob(orca, { kind: 'deploy', title: `Deploy ${describe(rels)} to ${orgLabel(verified)}`, paths: rels, target: verified }, async (current) => {
       const { envelope, stderr, code } = await runSf({
         sfPath,
         args,
@@ -152,7 +148,7 @@ export default function activate(orca) {
       })
       const deploy = envelope?.result && typeof envelope.result === 'object' && 'files' in envelope.result ? summarizeDeploy(envelope.result) : null
       if (envelope?.status === 0 && deploy) {
-        return { message: `Deployed ${deploy.successCount} component file(s) to ${org}.`, deploy }
+        return { message: `Deployed ${deploy.successCount} component file(s) to ${orgLabel(verified)} (${verified.username}).`, deploy }
       }
       throw new SfError(envelope?.name ?? 'deploy_failed', cliMessage(envelope, stderr, code), deploy ? { deploy } : undefined)
     })
@@ -160,12 +156,13 @@ export default function activate(orca) {
 
   // Deletes the selected components from the org only; local files stay. Uses a destructive
   // changes manifest generated from the selected paths.
-  handle('sfd.deleteFromOrg', async ({ paths, org }) => {
+  handle('sfd.deleteFromOrg', async ({ paths, org, orgId }) => {
     const project = await requireProject(orca)
-    const target = checkUsername(org)
     const rels = await checkPaths(project, paths)
     const sfPath = await sfPathSetting(orca)
-    return startJob(orca, { kind: 'delete', title: `Delete ${describe(rels)} from ${org}`, paths: rels }, async (current) => {
+    const verified = await verifyTarget(sfPath, project, org, orgId)
+    const target = verified.username
+    return startJob(orca, { kind: 'delete', title: `Delete ${describe(rels)} from ${orgLabel(verified)}`, paths: rels, target: verified }, async (current) => {
       const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-sf-delete-'))
       try {
         const generateArgs = ['project', 'generate', 'manifest', '--type', 'post', '--output-dir', dir]
@@ -190,7 +187,7 @@ export default function activate(orca) {
         })
         const deploy = envelope?.result && typeof envelope.result === 'object' && 'files' in envelope.result ? summarizeDeploy(envelope.result) : null
         if (envelope?.status === 0) {
-          return { message: `Deleted ${members.length} component(s) from ${org}.`, deploy, deleted: members }
+          return { message: `Deleted ${members.length} component(s) from ${orgLabel(verified)} (${verified.username}).`, deploy, deleted: members }
         }
         throw new SfError(envelope?.name ?? 'delete_failed', cliMessage(envelope, stderr, code), deploy ? { deploy } : undefined)
       } finally {
@@ -317,6 +314,68 @@ function throttle(fn, ms) {
 function describe(rels) {
   if (rels.length === 1) return rels[0].split('/').pop()
   return `${rels.length} items`
+}
+
+// ----- Target org checks --------------------------------------------------------------------
+
+/** Authorized orgs and the project's default org, read fresh from the CLI. */
+async function loadOrgs(sfPath, cwd) {
+  const [auths, config] = await Promise.all([
+    sfResult({ sfPath, args: ['org', 'list', 'auth'], cwd, timeoutMs: 60_000 }),
+    sfResult({ sfPath, args: ['config', 'get', 'target-org'], cwd, timeoutMs: 60_000 }).catch(() => [])
+  ])
+  const defaultValue = defaultOrgFromConfig(config)
+  return { orgs: normalizeAuths(auths, defaultValue), defaultValue }
+}
+
+/**
+ * Makes sure a deploy or delete goes to the org the panel shows as the target, and nowhere else.
+ * Right before the command runs it reads the CLI's org list and the project's `target-org` again
+ * and refuses unless all of these hold:
+ *
+ * - the panel named an org by username and org id;
+ * - that username is authorized, and its org id is the one the panel showed;
+ * - the project's default org (`target-org`, alias or username) resolves to exactly that org;
+ * - the org is not an expired scratch org and has no auth error.
+ *
+ * The command then gets `--target-org <username>`: a username names one org, unlike an alias,
+ * which could be reassigned between the check and the run.
+ */
+export async function verifyTarget(sfPath, project, username, orgId) {
+  const user = checkUsername(username)
+  if (typeof orgId !== 'string' || !/^00D[A-Za-z0-9]{12,15}$/.test(orgId)) {
+    throw new SfError('target_unverified', 'The panel did not say which org (org id) to use. Refresh the org list and try again.')
+  }
+  const { orgs, defaultValue } = await loadOrgs(sfPath, project.root)
+  const org = orgs.find((item) => item.username === user)
+  if (!org) {
+    throw new SfError('target_changed', `${user} is no longer authorized. Refresh the org list.`)
+  }
+  if (!org.orgId || org.orgId.slice(0, 15) !== orgId.slice(0, 15)) {
+    throw new SfError('target_changed', `${user} now belongs to another org (${org.orgId ?? 'unknown id'}, expected ${orgId}). Refresh the org list.`)
+  }
+  if (!defaultValue) {
+    throw new SfError('target_changed', 'This project has no default org any more. Pick the target org in the list.')
+  }
+  const resolved = orgs.filter((item) => item.username === defaultValue || item.aliases.includes(defaultValue))
+  if (resolved.length !== 1 || resolved[0].username !== user) {
+    const now = resolved.length === 1 ? orgLabel(resolved[0]) : defaultValue
+    throw new SfError(
+      'target_changed',
+      `The project's default org changed to ${now} (for example from a terminal). Nothing was deployed. Check the target org in the list and try again.`
+    )
+  }
+  if (org.expired) {
+    throw new SfError('target_unusable', `${orgLabel(org)} is an expired scratch org.`)
+  }
+  if (org.error) {
+    throw new SfError('target_unusable', `${orgLabel(org)} has a login problem: ${org.error}`)
+  }
+  return { username: org.username, alias: org.alias, orgId: org.orgId, instanceUrl: org.instanceUrl, kind: org.kind }
+}
+
+function orgLabel(org) {
+  return org.alias ?? org.username
 }
 
 // ----- Project and settings -----------------------------------------------------------------
