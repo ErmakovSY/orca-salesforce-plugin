@@ -193,7 +193,7 @@ export function runSf({ sfPath, args, cwd, signal, onStderr, timeoutMs = 0 }) {
           reject(
             new SfError(
               'sf_missing',
-              'Salesforce CLI (sf) was not found. Install it, or set its full path in Settings → Plugins → Salesforce Deploy.'
+              'Salesforce CLI (sf) was not found. Install it, or set its full path in Settings → Plugins → Salesforce.'
             )
           )
         } else {
@@ -207,7 +207,7 @@ export function runSf({ sfPath, args, cwd, signal, onStderr, timeoutMs = 0 }) {
           reject(
             new SfError(
               'sf_missing',
-              'Salesforce CLI (sf) was not found. Install it, or set its full path in Settings → Plugins → Salesforce Deploy.'
+              'Salesforce CLI (sf) was not found. Install it, or set its full path in Settings → Plugins → Salesforce.'
             )
           )
           return

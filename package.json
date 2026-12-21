@@ -1,7 +1,7 @@
 {
-  "name": "orca-salesforce-deploy",
+  "name": "orca-salesforce",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Salesforce deploy panel for Orca: orgs, folder tree with checkboxes, deploy and delete from org.",
   "type": "module",
   "scripts": {

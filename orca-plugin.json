@@ -3,11 +3,24 @@
   "manifestVersion": 2,
   "execution": "trusted-worker",
   "id": "salesforce-deploy",
-  "name": "Salesforce Deploy",
-  "version": "0.1.0",
+  "name": "Salesforce",
+  "version": "0.1.1",
   "description": "Deploy folders and files to Salesforce from a folder tree with checkboxes, deploy only files with uncommitted changes, delete components from an org, and manage authorized orgs (status, default org, OAuth login, forget).",
+  "cover": {
+    "path": "images/cover.png",
+    "alt": "The Salesforce panel in Orca: orgs with the deploy target highlighted, a folder tree with checkboxes and a running deploy"
+  },
+  "screenshots": [
+    {
+      "path": "images/screenshot-panel.jpg",
+      "alt": "Two views of the Salesforce panel: All files with checked folders while a deploy runs, and Changed with uncommitted files after a deploy",
+      "caption": "All files and Changed views"
+    }
+  ],
   "license": "MIT",
-  "engines": { "orca": ">=1.4.248" },
+  "engines": {
+    "orca": ">=1.4.248"
+  },
   "pluginApi": 1,
   "main": "worker/main.mjs",
   "contributes": {
@@ -31,8 +44,14 @@
     ]
   },
   "capabilities": [
-    { "kind": "workspace:read" },
-    { "kind": "settings:own" },
-    { "kind": "notifications:show" }
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "notifications:show"
+    }
   ]
 }

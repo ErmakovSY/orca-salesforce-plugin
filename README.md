@@ -1,4 +1,6 @@
-# Salesforce Deploy for Orca
+# Salesforce for Orca
+
+![The Salesforce panel](images/cover.png)
 
 A sidebar panel for deploying Salesforce DX source from [Orca](https://github.com/stablyai/orca):
 check folders or files in a tree and deploy them to your default org, the way VS Code's
@@ -47,7 +49,7 @@ shows the username and org id the command ran against.
 - Orca 1.4.248 or later, with plugins turned on.
 - [Salesforce CLI](https://developer.salesforce.com/tools/salesforcecli) (`sf`). The plugin finds
   `sf` on `PATH` and in the usual install folders; if it does not, set its full path in
-  Settings → Plugins → Salesforce Deploy → *Salesforce CLI path*.
+  Settings → Plugins → Salesforce → *Salesforce CLI path*.
 - Git, for the Changed view.
 - The workspace (or one of its direct subfolders) holds `sfdx-project.json`.
 
