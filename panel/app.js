@@ -170,6 +170,7 @@ function orgHealth(org) {
     return { level: 'bad', text: scratch === 'Deleted' ? 'Deleted' : 'Expired' }
   }
   if (org.error) return { level: 'bad', text: org.error }
+  if (!status?.connected && scratch === 'Active') return { level: 'ok', text: 'Active' }
   if (status?.connected) {
     if (status.connected === 'Connected' || status.connected === 'Active') return { level: 'ok', text: 'Connected' }
     return { level: 'warn', text: status.connected }

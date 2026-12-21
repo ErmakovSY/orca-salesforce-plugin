@@ -63,6 +63,7 @@ export function sfEnv(env = process.env) {
     SF_DISABLE_TELEMETRY: 'true',
     SFDX_DISABLE_TELEMETRY: 'true',
     SF_JSON_TO_STDOUT: 'true',
+    SF_SKIP_NEW_VERSION_CHECK: 'true',
     SF_USE_PROGRESS_BAR: 'false',
     FORCE_COLOR: '0',
     NO_COLOR: '1'
@@ -305,7 +306,8 @@ export function normalizeAuths(auths, defaultValue) {
       instanceUrl: auth.instanceUrl ?? null,
       kind: orgKind(auth),
       isDevHub: Boolean(auth.isDevHub),
-      expired: Boolean(auth.isExpired),
+      // The CLI reports `isExpired: 'unknown'` for every org that is not a scratch org.
+      expired: auth.isExpired === true,
       error: auth.error ? String(auth.error) : null,
       isDefault: Boolean(defaultValue) && (auth.username === defaultValue || aliases.includes(defaultValue))
     })

@@ -19,9 +19,9 @@ const out = (status, result, extra = {}) => {
 
 if (cmd.startsWith('org list auth')) {
   out(0, [
-    { username: 'me@prod.com', alias: 'prod', orgId: '00D000000000001AAA', instanceUrl: 'https://p.my.salesforce.com', isDevHub: true },
+    { username: 'me@prod.com', alias: 'prod', orgId: '00D000000000001AAA', instanceUrl: 'https://p.my.salesforce.com', isDevHub: true, isExpired: 'unknown' },
     { username: 'me@scratch.com', alias: 'old,scr', orgId: '00D000000000002AAA', isScratchOrg: true, isExpired: true },
-    { username: 'me@sb.com', alias: '', orgId: '00D000000000003AAA', isSandbox: true }
+    { username: 'me@sb.com', alias: '', orgId: '00D000000000003AAA', isSandbox: true, isExpired: 'unknown' }
   ])
 } else if (cmd.startsWith('org list')) {
   out(0, {
