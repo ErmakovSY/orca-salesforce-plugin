@@ -1,0 +1,82 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <section class="section orgs">
+        <header class="section-head">
+          <span class="section-title">Orgs</span>
+          <span class="spacer"></span>
+          <button id="org-add" class="btn btn-small" type="button" title="Authorize an org in the browser">+ Authorize</button>
+          <button id="org-refresh" class="icon-btn" type="button" title="Refresh orgs and their status">⟳</button>
+        </header>
+        <form id="login-form" class="login-form" hidden>
+          <label class="field">
+            <span>Org type</span>
+            <select id="login-type">
+              <option value="production">Production / Developer Edition</option>
+              <option value="sandbox">Sandbox</option>
+              <option value="custom">Custom domain</option>
+            </select>
+          </label>
+          <label class="field" id="login-url-field" hidden>
+            <span>Login URL</span>
+            <input id="login-url" type="url" placeholder="https://mycompany.my.salesforce.com" />
+          </label>
+          <label class="field">
+            <span>Alias</span>
+            <input id="login-alias" type="text" placeholder="my-org" maxlength="80" />
+          </label>
+          <label class="check">
+            <input id="login-default" type="checkbox" checked />
+            <span>Use as the default org</span>
+          </label>
+          <div class="row-buttons">
+            <button class="btn btn-primary" type="submit">Open browser to log in</button>
+            <button id="login-cancel" class="btn" type="button">Cancel</button>
+          </div>
+          <div id="login-error" class="error-text" hidden></div>
+        </form>
+        <div id="org-list" class="org-list" role="list"></div>
+      </section>
+
+      <section class="section files">
+        <header class="section-head">
+          <div class="segmented" role="tablist">
+            <button id="mode-all" type="button" role="tab" aria-selected="true">All files</button>
+            <button id="mode-changed" type="button" role="tab" aria-selected="false">Changed <span id="changed-count" class="count"></span></button>
+          </div>
+          <span class="spacer"></span>
+          <button id="select-changed" class="icon-btn" type="button" title="Check all changed files" hidden>☑</button>
+          <button id="clear-selection" class="icon-btn" type="button" title="Uncheck everything">☐</button>
+          <button id="collapse-all" class="icon-btn" type="button" title="Collapse all">⊟</button>
+          <button id="tree-refresh" class="icon-btn" type="button" title="Refresh files and Git changes">⟳</button>
+        </header>
+        <div id="tree" class="tree" role="tree"></div>
+      </section>
+
+      <footer class="footer">
+        <div id="job" class="job" hidden></div>
+        <div id="confirm" class="confirm" hidden></div>
+        <div class="target">
+          <span class="muted">Target:</span>
+          <span id="target-org" class="target-org">no default org</span>
+        </div>
+        <div class="actions">
+          <button id="deploy" class="btn btn-primary" type="button" disabled>Deploy</button>
+          <button id="delete" class="btn btn-danger" type="button" disabled title="Delete the checked components from the org. Local files stay.">Delete from org</button>
+          <span class="spacer"></span>
+          <label class="check small" title="Deploy even if the org has changes that conflict with yours (source-tracked orgs)">
+            <input id="ignore-conflicts" type="checkbox" />
+            <span>Ignore conflicts</span>
+          </label>
+        </div>
+      </footer>
+    </div>
+    <div id="empty" class="empty" hidden></div>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "orca-salesforce-deploy",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Salesforce deploy panel for Orca: orgs, folder tree with checkboxes, deploy and delete from org.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

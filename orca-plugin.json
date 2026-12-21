@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "salesforce-deploy",
+  "name": "Salesforce Deploy",
+  "version": "0.1.0",
+  "description": "Deploy folders and files to Salesforce from a folder tree with checkboxes, deploy only files with uncommitted changes, delete components from an org, and manage authorized orgs (status, default org, OAuth login, forget).",
+  "license": "MIT",
+  "engines": { "orca": ">=1.4.248" },
+  "pluginApi": 1,
+  "main": "worker/main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "deploy",
+        "title": "Salesforce",
+        "icon": "cloud",
+        "entry": "panel/index.html"
+      }
+    ],
+    "settings": [
+      {
+        "key": "sfPath",
+        "title": "Salesforce CLI path",
+        "description": "Full path to the sf executable. Leave empty to find sf on PATH and in the usual install folders.",
+        "type": "string",
+        "default": "",
+        "placeholder": "/usr/local/bin/sf"
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "settings:own" },
+    { "kind": "notifications:show" }
+  ]
+}
